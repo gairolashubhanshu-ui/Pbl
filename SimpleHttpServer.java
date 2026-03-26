@@ -1,96 +1,148 @@
-import com.sun.net.httpserver.HttpServer;
-import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.time.LocalDate;
 
 public class SimpleHttpServer {
+    
+    // We create a single scheduler instance to manage tasks
+    private static Scheduler scheduler = new Scheduler();
+
     public static void main(String[] args) throws Exception {
-        Scheduler sched = new Scheduler();
+        // Create an HTTP server that listens on port 8080
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
         
-        server.createContext("/getTasks", new HttpHandler() {
-            @Override
-            public void handle(HttpExchange exchange) throws IOException {
-                String response = sched.getAllTasksJson();
-                exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
-                exchange.sendResponseHeaders(200, response.length());
-                OutputStream os = exchange.getResponseBody();
-                os.write(response.getBytes());
-                os.close();
-            }
-        });
+        // Define the routes (URL endpoints) our frontend will use
+        server.createContext("/getTasks", new GetTasksHandler());
+        server.createContext("/addTask", new AddTaskHandler());
+        server.createContext("/markDone", new MarkDoneHandler());
 
-        server.createContext("/addTask", new HttpHandler() {
-            @Override
-            public void handle(HttpExchange ex) throws IOException {
-                if("OPTIONS".equals(ex.getRequestMethod())) {
-                    ex.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
-                    ex.getResponseHeaders().add("Access-Control-Allow-Methods", "POST");
-                    ex.sendResponseHeaders(204, -1);
-                    return;
-                }
-                
-                java.io.InputStream is = ex.getRequestBody();
-                String body = new String(is.readAllBytes());
-                // simple json parsing hack for students: 
-                // e.g. {"name":"Hw","priority":1,"deadline":"2026-10-10","category":"Sch"}
-                body = body.replace("{", "").replace("}", "").replace("\"", "");
-                String[] parts = body.split(",");
-                String n = "New Task", dStr = "", c = "";
-                int p = 3;
-                for(String part : parts) {
-                    String[] kv = part.split(":");
-                    if(kv.length >= 2) {
-                        String k = kv[0].trim();
-                        String v = kv[1].trim();
-                        if(k.equals("name")) n = v;
-                        else if(k.equals("priority")) p = Integer.parseInt(v);
-                        else if(k.equals("deadline")) dStr = v;
-                        else if(k.equals("category")) c = v;
+        server.setExecutor(null); // Use the default executor
+        System.out.println("The Simple Task Server is now running on http://localhost:8080");
+        server.start();
+    }
+
+    // Handler for getting all tasks as JSON
+    static class GetTasksHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            // Get the JSON string from our scheduler
+            String responseBody = scheduler.getAllTasksJson();
+            
+            // Add CORS headers so the frontend can access it
+            exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+            exchange.sendResponseHeaders(200, responseBody.length());
+            
+            // Write the response
+            OutputStream os = exchange.getResponseBody();
+            os.write(responseBody.getBytes());
+            os.close();
+        }
+    }
+
+    // Handler for adding a new task
+    static class AddTaskHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            // Handle preflight requests for CORS
+            if ("OPTIONS".equals(exchange.getRequestMethod())) {
+                exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+                exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "POST");
+                exchange.sendResponseHeaders(204, -1);
+                return;
+            }
+            
+            // Read the HTTP request body
+            InputStream is = exchange.getRequestBody();
+            String requestBody = new String(is.readAllBytes());
+            
+            // Since we are not using external libraries, we will parse the JSON manually.
+            // First, remove the curly braces and quotes.
+            String cleanString = requestBody.replace("{", "").replace("}", "").replace("\"", "");
+            
+            // Now we have something like: name:Homework,priority:1,deadline:2026-10-10,category:School
+            String[] keyValuePairs = cleanString.split(",");
+            
+            String taskName = "Untitled Task";
+            int taskPriority = 3;
+            String deadlineString = "";
+            String category = "General";
+            
+            // Go through each key-value pair and extract the data
+            for (String pair : keyValuePairs) {
+                String[] splitPair = pair.split(":");
+                if (splitPair.length == 2) {
+                    String key = splitPair[0].trim();
+                    String value = splitPair[1].trim();
+                    
+                    if (key.equals("name")) {
+                        taskName = value;
+                    } else if (key.equals("priority")) {
+                        taskPriority = Integer.parseInt(value);
+                    } else if (key.equals("deadline")) {
+                        deadlineString = value;
+                    } else if (key.equals("category")) {
+                        category = value;
                     }
                 }
-                
-                java.time.LocalDate dDate = null;
-                if(!dStr.isEmpty()) {
-                    try { dDate = java.time.LocalDate.parse(dStr); } catch(Exception ignored){}
-                }
-                sched.addTask(new Task(n, p, dDate, c));
-                
-                String response = "Success";
-                ex.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
-                ex.sendResponseHeaders(200, response.length());
-                OutputStream os = ex.getResponseBody();
-                os.write(response.getBytes());
-                os.close();
             }
-        });
-
-        server.createContext("/markDone", new HttpHandler() {
-            @Override
-            public void handle(HttpExchange ex) throws IOException {
-                if("OPTIONS".equals(ex.getRequestMethod())) {
-                    ex.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
-                    ex.getResponseHeaders().add("Access-Control-Allow-Methods", "POST");
-                    ex.sendResponseHeaders(204, -1);
-                    return;
+            
+            // Convert deadline string to a LocalDate object
+            LocalDate deadlineDate = null;
+            if (!deadlineString.isEmpty()) {
+                try {
+                    deadlineDate = LocalDate.parse(deadlineString);
+                } catch (Exception e) {
+                    System.out.println("Invalid date format received.");
                 }
-                java.io.InputStream is = ex.getRequestBody();
-                String taskName = new String(is.readAllBytes()).trim();
-                sched.markTaskDone(taskName);
-                
-                String response = "OK";
-                ex.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
-                ex.sendResponseHeaders(200, response.length());
-                OutputStream os = ex.getResponseBody();
-                os.write(response.getBytes());
-                os.close();
             }
-        });
+            
+            // Create the new task and add it to our scheduler
+            Task newTask = new Task(taskName, taskPriority, deadlineDate, category);
+            scheduler.addTask(newTask);
+            
+            // Send success response back to the frontend
+            String responseBody = "Task Added Successfully";
+            exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+            exchange.sendResponseHeaders(200, responseBody.length());
+            
+            OutputStream os = exchange.getResponseBody();
+            os.write(responseBody.getBytes());
+            os.close();
+        }
+    }
 
-        server.setExecutor(null); // default executor
-        System.out.println("Server is starting on port 8080...");
-        server.start();
+    // Handler for marking a task as done
+    static class MarkDoneHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            // Handle preflight requests for CORS
+            if ("OPTIONS".equals(exchange.getRequestMethod())) {
+                exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+                exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "POST");
+                exchange.sendResponseHeaders(204, -1);
+                return;
+            }
+            
+            // Read the task name from the request body
+            InputStream is = exchange.getRequestBody();
+            String taskName = new String(is.readAllBytes()).trim();
+            
+            // Mark it as done in our scheduler
+            scheduler.markTaskDone(taskName);
+            
+            // Send okay response
+            String responseBody = "Task Marked Done";
+            exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+            exchange.sendResponseHeaders(200, responseBody.length());
+            
+            OutputStream os = exchange.getResponseBody();
+            os.write(responseBody.getBytes());
+            os.close();
+        }
     }
 }

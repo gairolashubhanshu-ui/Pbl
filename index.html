@@ -56,8 +56,8 @@
                     <thead>
                         <tr>
                             <th width="8%">Check</th>
-                            <th width="37%">Task Name</th>
-                            <th width="15%">Priority</th>
+                            <th width="40%">Task Name</th>
+                            <th width="12%">Priority</th>
                             <th width="20%">Deadline</th>
                             <th width="20%">Status</th>
                         </tr>
@@ -181,7 +181,7 @@
                         <input type="checkbox" onchange="markDone('${task.name}')" 
                             ${task.status === 'Done' ? 'checked' : ''}>
                     </td>
-                    <td class="task-name">${task.name} ${catHtml}</td>
+                    <td class="task-name" ondblclick="editTask('${task.name}')">${task.name} ${catHtml}</td>
                     <td>${badgeHtml}</td>
                     <td class="deadline-text">${task.deadline || '—'}</td>
                     <td>${statHtml}</td>
@@ -215,6 +215,21 @@
                 method: "POST",
                 body: taskName
             }).then(() => loadTasks());
+        }
+
+        function editTask(taskName) {
+            let newName = prompt(`Edit task name:\n\nCurrent: ${taskName}`, taskName);
+            if (newName && newName !== taskName) {
+                // Find and update the task
+                for (let task of allTasks) {
+                    if (task.name === taskName) {
+                        task.name = newName;
+                        break;
+                    }
+                }
+                // Reload to refresh display
+                loadTasks();
+            }
         }
     </script>
 </body>

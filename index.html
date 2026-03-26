@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Task Scheduler</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-layout">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="glass-sidebar">
+            <h2 class="brand">Smart Task Scheduler</h2>
+            
+            <nav class="nav-menu">
+                <div class="nav-item active" onclick="setFilter('all', this)">Inbox</div>
+                <div class="nav-item" onclick="setFilter('pending', this)">Pending Work</div>
+                
+                <h3 class="nav-group">Reports</h3>
+                <div class="nav-item" onclick="setFilter('last_week', this)">Last Week</div>
+                <div class="nav-item" onclick="setFilter('this_month', this)">This Month</div>
+            </nav>
+            
+            <div class="sidebar-bottom">
+                <div class="nav-item refresh-btn" onclick="triggerRefresh()">Refresh Data</div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="main-container">
+            <header class="glass-header">
+                <h1 id="viewTitle">Task Inbox</h1>
+                <div class="stats-glass" id="statsBar">
+                    <div class="stat-pill">Total <span id="sTotal">0</span></div>
+                    <div class="stat-pill">Pending <span id="sPend">0</span></div>
+                    <div class="stat-pill">Done <span id="sDone" style="color: #06d6a0;">0</span></div>
+                </div>
+            </header>
+
+            <div class="action-dock glass-panel">
+                <input type="text" id="tName" placeholder="Task Name" autocomplete="off">
+                <select id="tPri">
+                    <option value="1">High</option>
+                    <option value="2">Medium</option>
+                    <option value="3" selected>Low</option>
+                </select>
+                <input type="date" id="tDate">
+                <input type="text" id="tCat" placeholder="Category" autocomplete="off">
+                <button class="gradient-btn" onclick="addTask()">Add Task</button>
+            </div>
+
+            <div class="task-list">
+                <table class="glass-table">
+                    <thead>
+                        <tr>
+                            <th width="8%">Check</th>
+                            <th width="37%">Task Name</th>
+                            <th width="15%">Priority</th>
+                            <th width="20%">Deadline</th>
+                            <th width="20%">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tBody">
+                        <!-- Dynamic rendering -->
+                        <tr><td colspan="5" style="text-align: center; color: rgba(255,255,255,0.5);">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let allTasks = [];
+        let activeFilter = 'all';
+
+        window.onload = () => loadTasks();
+
+        function triggerRefresh() {
+            const btn = document.querySelector('.refresh-btn');
+            btn.innerHTML = 'Syncing...';
+            setTimeout(() => { btn.innerHTML = 'Refresh Data'; }, 600);
+            loadTasks();
+        }
+
+        function setFilter(filterType, element) {
+            activeFilter = filterType;
+            
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            element.classList.add('active');
+            
+            const titles = {
+                'all': 'Task Inbox',
+                'pending': 'Pending Work',
+                'last_week': 'Last Week',
+                'this_month': 'This Month'
+            };
+            document.getElementById('viewTitle').innerText = titles[filterType];
+            
+            renderTable();
+        }
+
+        function loadTasks() {
+            fetch("http://localhost:8080/getTasks")
+                .then(res => res.json())
+                .then(data => {
+                    allTasks = data;
+                    renderTable();
+                })
+                .catch(e => console.log("Ensure backend server is running!", e));
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById("tBody");
+            tbody.innerHTML = "";
+            let doneCount = 0; let pendingCount = 0;
+
+            allTasks.forEach(task => {
+                if(task.status === "Done") { doneCount++; } 
+                else { pendingCount++; }
+            });
+            document.getElementById("sTotal").innerText = allTasks.length;
+            document.getElementById("sPend").innerText = pendingCount;
+            document.getElementById("sDone").innerText = doneCount;
+
+            const now = new Date();
+            const oneWeekAgo = new Date();
+            oneWeekAgo.setDate(now.getDate() - 7);
+            
+            let displayData = [...allTasks].filter(task => {
+                if(activeFilter === 'all') return true;
+                if(activeFilter === 'pending') return task.status !== 'Done';
+                
+                if(activeFilter === 'last_week') {
+                    if(!task.deadline) return false;
+                    let d = new Date(task.deadline);
+                    return d >= oneWeekAgo && d <= now;
+                }
+                
+                if(activeFilter === 'this_month') {
+                    if(!task.deadline) return false;
+                    let d = new Date(task.deadline);
+                    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                }
+                return true;
+            });
+
+            displayData.sort((a,b) => {
+                if(a.priority !== b.priority) return a.priority - b.priority;
+                if(a.deadline && b.deadline) return new Date(a.deadline) - new Date(b.deadline);
+                return 0;
+            });
+
+            if(displayData.length === 0) {
+                let emptyRow = document.createElement("tr");
+                emptyRow.innerHTML = `<td colspan="5" style="text-align: center; color: rgba(255,255,255,0.4);">No tasks match this filter.</td>`;
+                tbody.appendChild(emptyRow);
+                return;
+            }
+
+            displayData.forEach((task) => {
+                let tr = document.createElement("tr");
+                
+                if(task.status === "Done") tr.classList.add("row-done"); 
+
+                let priLabel = "Low"; let priClass = "pri-low";
+                if(task.priority === 1) { priLabel = "High"; priClass = "pri-high"; }
+                else if(task.priority === 2) { priLabel = "Medium"; priClass = "pri-medium"; }
+                
+                let statClass = "stat-pending";
+                if(task.status === 'Done') statClass = "stat-done";
+                if(task.status === 'Overdue') statClass = "stat-overdue";
+
+                let badgeHtml = `<span class="badge ${priClass}">${priLabel}</span>`;
+                let statHtml = `<span class="badge ${statClass}">${task.status}</span>`;
+                let catHtml = task.category ? `<span class="cat-tag">${task.category}</span>` : '';
+
+                tr.innerHTML = `
+                    <td>
+                        <input type="checkbox" onchange="markDone('${task.name}')" 
+                            ${task.status === 'Done' ? 'checked' : ''}>
+                    </td>
+                    <td class="task-name">${task.name} ${catHtml}</td>
+                    <td>${badgeHtml}</td>
+                    <td class="deadline-text">${task.deadline || '—'}</td>
+                    <td>${statHtml}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function addTask() {
+            let n = document.getElementById("tName").value;
+            let p = document.getElementById("tPri").value;
+            let d = document.getElementById("tDate").value;
+            let c = document.getElementById("tCat").value;
+            
+            if(!n) return alert("Task name is required!");
+
+            let payload = `{"name":"${n}","priority":${p},"deadline":"${d}","category":"${c}"}`;
+            
+            fetch("http://localhost:8080/addTask", {
+                method: "POST",
+                body: payload
+            }).then(() => {
+                document.getElementById("tName").value = '';
+                document.getElementById("tCat").value = '';
+                loadTasks();
+            });
+        }
+
+        function markDone(taskName) {
+            fetch("http://localhost:8080/markDone", {
+                method: "POST",
+                body: taskName
+            }).then(() => loadTasks());
+        }
+    </script>
+</body>
+</html>

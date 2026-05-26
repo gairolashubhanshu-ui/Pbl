@@ -8,6 +8,13 @@ public class FileHandler {
     // The name of the file where we save our tasks
     private String fileName = "tasksData.txt";
 
+    public FileHandler() {
+    }
+
+    public FileHandler(String fileName) {
+        this.fileName = fileName;
+    }
+
     // This method saves the task list to a file
     public void saveData(ArrayList<Task> tasksData) {
         try {

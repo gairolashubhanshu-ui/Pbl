@@ -3,29 +3,39 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart Task Scheduler</title>
+    <title>Dashboard - Smart Task Scheduler</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
-<body>
+<body class="theme-midnight">
     <div class="app-layout">
         
         <!-- Sidebar Navigation -->
         <aside class="glass-sidebar">
-            <h2 class="brand">Smart Task Scheduler</h2>
+            <div class="sidebar-header">
+                <h2 class="brand">Smart Scheduler</h2>
+                <div class="user-badge" id="userProfileBadge">
+                    <span class="user-avatar">👤</span>
+                    <span class="user-name" id="profileUsername">Loading...</span>
+                </div>
+            </div>
             
             <nav class="nav-menu">
-                <div class="nav-item active" onclick="setFilter('all', this)">Inbox</div>
-                <div class="nav-item" onclick="setFilter('pending', this)">Pending Work</div>
+                <div class="nav-group">Workspace</div>
+                <div class="nav-item active" onclick="setFilter('all', this)">📥 Inbox</div>
+                <div class="nav-item" onclick="setFilter('pending', this)">⏳ Pending Work</div>
                 
-                <h3 class="nav-group">Reports</h3>
-                <div class="nav-item" onclick="setFilter('last_week', this)">Last Week</div>
-                <div class="nav-item" onclick="setFilter('this_month', this)">This Month</div>
+                <div class="nav-group">Focus Mode</div>
+                <div class="nav-item" onclick="setFilter('focus', this)">🎯 Focus Arena</div>
+                
+                <div class="nav-group">Planner</div>
+                <div class="nav-item" onclick="setFilter('calendar', this)">📅 Calendar</div>
+
+                <div class="nav-group">Reports & Data</div>
+                <div class="nav-item" onclick="setFilter('analytics', this)">📊 Insights Dashboard</div>
+                <div class="nav-item" onclick="setFilter('exports', this)">💾 Export Reports</div>
             </nav>
-            
-            <div class="sidebar-bottom">
-                <div class="nav-item refresh-btn" onclick="triggerRefresh()">Refresh Data</div>
-            </div>
         </aside>
 
         <!-- Main Workspace -->
@@ -39,198 +49,210 @@
                 </div>
             </header>
 
-            <div class="action-dock glass-panel">
+            <!-- Task Input Dock (visible in Inbox/Pending views) -->
+            <div class="action-dock glass-panel" id="taskInputDock">
                 <input type="text" id="tName" placeholder="Task Name" autocomplete="off">
                 <select id="tPri">
-                    <option value="1">High</option>
-                    <option value="2">Medium</option>
-                    <option value="3" selected>Low</option>
+                    <option value="1">High Priority</option>
+                    <option value="2">Medium Priority</option>
+                    <option value="3" selected>Low Priority</option>
                 </select>
                 <input type="date" id="tDate">
-                <input type="text" id="tCat" placeholder="Category" autocomplete="off">
+                <input type="text" id="tCat" placeholder="Category (e.g. Study, Work)" autocomplete="off">
                 <button class="gradient-btn" onclick="addTask()">Add Task</button>
             </div>
 
-            <div class="task-list">
+            <!-- Task List View -->
+            <div class="task-list" id="taskListContainer">
                 <table class="glass-table">
                     <thead>
                         <tr>
                             <th width="8%">Check</th>
-                            <th width="40%">Task Name</th>
+                            <th width="30%">Task Name</th>
                             <th width="12%">Priority</th>
-                            <th width="20%">Deadline</th>
-                            <th width="20%">Status</th>
+                            <th width="15%">Deadline</th>
+                            <th width="15%">Time Spent</th>
+                            <th width="10%">Status</th>
+                            <th width="10%">Action</th>
                         </tr>
                     </thead>
                     <tbody id="tBody">
-                        <!-- Dynamic rendering -->
-                        <tr><td colspan="5" style="text-align: center; color: rgba(255,255,255,0.5);">Loading...</td></tr>
+                        <tr><td colspan="7" style="text-align: center; color: rgba(255,255,255,0.5);">Loading...</td></tr>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- Focus Mode Workspace -->
+            <div class="focus-dashboard" id="focusContainer" style="display: none;">
+                <div class="focus-grid">
+                    <!-- Timer Card -->
+                    <div class="focus-card glass-panel main-timer-card">
+                        <!-- Mode Selector -->
+                        <div class="timer-mode-selector">
+                            <button class="preset-btn active" id="modeStopwatchBtn" onclick="setTimerMode('stopwatch', this)">⏱️ Stopwatch</button>
+                            <button class="preset-btn" id="modePomodoroBtn" onclick="setTimerMode('pomodoro', this)">⏳ Pomodoro</button>
+                        </div>
+
+                        <div class="timer-display" id="timerClock">00:00</div>
+                        
+                        <div class="timer-controls">
+                            <button class="timer-btn play-btn" onclick="toggleTimer()">Start</button>
+                            <button class="timer-btn reset-btn" onclick="resetTimer()">Reset</button>
+                        </div>
+                        
+                        <div class="timer-presets" id="pomodoroPresets" style="display: none;">
+                            <button class="preset-btn active" onclick="setTimerPreset(25, this)">25m Study</button>
+                            <button class="preset-btn" onclick="setTimerPreset(5, this)">5m Break</button>
+                            <button class="preset-btn" onclick="setTimerPreset(15, this)">15m Rest</button>
+                        </div>
+                    </div>
+
+                    <!-- Focus Sidebar Controls -->
+                    <div class="focus-sidebar-controls">
+                        <div class="focus-card glass-panel select-task-card">
+                            <h3>🎯 Focus Target</h3>
+                            <div class="field-group">
+                                <label for="focusTaskSelect">Select a task to focus on:</label>
+                                <select id="focusTaskSelect" onchange="updateFocusTask()"></select>
+                            </div>
+                            <div id="focusedTaskDisplay" class="focused-task-display">
+                                <div class="focused-task-name" id="fTaskName">No Task Selected</div>
+                                <div class="focused-task-meta">
+                                    <span id="fTaskPri" class="badge"></span>
+                                    <span id="fTaskCat" class="cat-tag"></span>
+                                </div>
+                                <div id="fTaskTimeElapsed" class="focused-task-elapsed">⏱️ Session: 00:00 (Total: 0s)</div>
+                                <button class="complete-focus-btn" onclick="completeFocusedTask()">Mark Task Done ✓</button>
+                            </div>
+                        </div>
+                        
+                        <!-- Study Stats Card -->
+                        <div class="focus-card glass-panel focus-stats-card">
+                            <h3>📊 Focus Stats Summary</h3>
+                            <div class="focus-stats-grid">
+                                <div class="focus-stat-item">
+                                    <span class="stat-num" id="statFocusTime">0</span>
+                                    <span class="stat-lbl">Session Mins</span>
+                                </div>
+                                <div class="focus-stat-item">
+                                    <span class="stat-num" id="statTotalFocusTime">0</span>
+                                    <span class="stat-lbl">Total Mins</span>
+                                </div>
+                                <div class="focus-stat-item">
+                                    <span class="stat-num" id="statCompletedCount">0</span>
+                                    <span class="stat-lbl">Tasks Done</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Focus History Log Card -->
+                        <div class="focus-card glass-panel focus-history-card">
+                            <h3>📋 Focus History Stamps</h3>
+                            <div id="focusHistoryLog" class="focus-history-log">
+                                <div class="empty-history-text">No completed sessions yet.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Calendar View Module -->
+            <div class="calendar-dashboard" id="calendarContainer" style="display: none;">
+                <div class="calendar-card glass-panel">
+                    <div class="calendar-header-controls">
+                        <button class="calendar-nav-btn" onclick="navigateCalendar(-1)">◀ Prev</button>
+                        <h2 class="calendar-month-year" id="calendarMonthYearDisplay">May 2026</h2>
+                        <button class="calendar-nav-btn" onclick="navigateCalendar(1)">Next ▶</button>
+                    </div>
+                    <div class="calendar-days-label-grid">
+                        <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+                    </div>
+                    <div class="calendar-grid" id="calendarGrid">
+                        <!-- Filled by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analytics Dashboard -->
+            <div class="analytics-dashboard" id="analyticsContainer" style="display: none;">
+                <!-- Live Insights Row -->
+                <div class="insights-row glass-panel">
+                    <h3>💡 Productivity Insights</h3>
+                    <ul id="insightsList">
+                        <li>Analyzing data... Complete focus tasks to generate suggestions.</li>
+                    </ul>
+                </div>
+                
+                <div class="analytics-grid">
+                    <div class="chart-card glass-panel">
+                        <h3>Completion Status</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="statusChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="chart-card glass-panel">
+                        <h3>Tasks by Priority</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="priorityChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="chart-card glass-panel">
+                        <h3>Tasks by Category</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="categoryChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Export Reports System -->
+            <div class="exports-dashboard" id="exportsContainer" style="display: none;">
+                <div class="exports-grid">
+                    <div class="export-option-card glass-panel">
+                        <div class="export-icon">📄</div>
+                        <h3>Plain Text Report</h3>
+                        <p>Download a cleanly formatted text report including all task details, completion rates, and focus sessions.</p>
+                        <button class="export-btn" onclick="triggerDownload('/exportTxt', 'productivity_report.txt')">Export TXT</button>
+                    </div>
+                    
+                    <div class="export-option-card glass-panel">
+                        <div class="export-icon">📊</div>
+                        <h3>CSV Spreadsheet</h3>
+                        <p>Export task fields (Name, Priority, Deadline, Category, Status, Focus Time) in comma-separated values for analysis.</p>
+                        <button class="export-btn" onclick="triggerDownload('/exportCsv', 'productivity_report.csv')">Export CSV</button>
+                    </div>
+
+                    <div class="export-option-card glass-panel">
+                        <div class="export-icon">🖨️</div>
+                        <h3>HTML Summary Sheet</h3>
+                        <p>Generate a clean, print-friendly productivity report card. Direct printing and saving to PDF supported.</p>
+                        <button class="export-btn" onclick="openPrintSummary()">View Printable Report</button>
+                    </div>
+                </div>
             </div>
         </main>
     </div>
 
-    <script>
-        let allTasks = [];
-        let activeFilter = 'all';
+    <!-- Modals & Overlay Containers -->
+    
+    <!-- Mini task details modal for calendar cells -->
+    <div class="modal-overlay" id="calendarCellModal" onclick="closeCalendarModal(event)">
+        <div class="modal-card glass-panel" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h3 id="modalDateTitle">Deadlines on May 26</h3>
+                <span class="modal-close-btn" onclick="closeCalendarModal(null)">×</span>
+            </div>
+            <div class="modal-body" id="modalTaskList">
+                <!-- Task list for date -->
+            </div>
+            <div class="modal-notes-section" style="border-top: 1px solid var(--glass-border); padding-top: 15px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
+                <label style="font-size: 13px; font-weight: 600; color: var(--text-secondary); text-align: left;">Day Notes</label>
+                <textarea id="modalDayNoteInput" rows="3" placeholder="Add custom notes for this day..." style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--glass-border); color: white; border-radius: 8px; padding: 10px; font-size: 13px; outline: none; resize: none; width: 100%;"></textarea>
+                <button class="gradient-btn" id="saveNoteBtn" onclick="saveDayNote()" style="padding: 8px 15px; font-size: 12px; align-self: flex-end; width: auto; margin-top: 5px;">Save Note</button>
+            </div>
+        </div>
+    </div>
 
-        window.onload = () => loadTasks();
-
-        function triggerRefresh() {
-            const btn = document.querySelector('.refresh-btn');
-            btn.innerHTML = 'Syncing...';
-            setTimeout(() => { btn.innerHTML = 'Refresh Data'; }, 600);
-            loadTasks();
-        }
-
-        function setFilter(filterType, element) {
-            activeFilter = filterType;
-            
-            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
-            element.classList.add('active');
-            
-            const titles = {
-                'all': 'Task Inbox',
-                'pending': 'Pending Work',
-                'last_week': 'Last Week',
-                'this_month': 'This Month'
-            };
-            document.getElementById('viewTitle').innerText = titles[filterType];
-            
-            renderTable();
-        }
-
-        function loadTasks() {
-            fetch("http://localhost:8080/getTasks")
-                .then(res => res.json())
-                .then(data => {
-                    allTasks = data;
-                    renderTable();
-                })
-                .catch(e => console.log("Ensure backend server is running!", e));
-        }
-
-        function renderTable() {
-            const tbody = document.getElementById("tBody");
-            tbody.innerHTML = "";
-            let doneCount = 0; let pendingCount = 0;
-
-            allTasks.forEach(task => {
-                if(task.status === "Done") { doneCount++; } 
-                else { pendingCount++; }
-            });
-            document.getElementById("sTotal").innerText = allTasks.length;
-            document.getElementById("sPend").innerText = pendingCount;
-            document.getElementById("sDone").innerText = doneCount;
-
-            const now = new Date();
-            const oneWeekAgo = new Date();
-            oneWeekAgo.setDate(now.getDate() - 7);
-            
-            let displayData = [...allTasks].filter(task => {
-                if(activeFilter === 'all') return true;
-                if(activeFilter === 'pending') return task.status !== 'Done';
-                
-                if(activeFilter === 'last_week') {
-                    if(!task.deadline) return false;
-                    let d = new Date(task.deadline);
-                    return d >= oneWeekAgo && d <= now;
-                }
-                
-                if(activeFilter === 'this_month') {
-                    if(!task.deadline) return false;
-                    let d = new Date(task.deadline);
-                    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-                }
-                return true;
-            });
-
-            displayData.sort((a,b) => {
-                if(a.priority !== b.priority) return a.priority - b.priority;
-                if(a.deadline && b.deadline) return new Date(a.deadline) - new Date(b.deadline);
-                return 0;
-            });
-
-            if(displayData.length === 0) {
-                let emptyRow = document.createElement("tr");
-                emptyRow.innerHTML = `<td colspan="5" style="text-align: center; color: rgba(255,255,255,0.4);">No tasks match this filter.</td>`;
-                tbody.appendChild(emptyRow);
-                return;
-            }
-
-            displayData.forEach((task) => {
-                let tr = document.createElement("tr");
-                
-                if(task.status === "Done") tr.classList.add("row-done"); 
-
-                let priLabel = "Low"; let priClass = "pri-low";
-                if(task.priority === 1) { priLabel = "High"; priClass = "pri-high"; }
-                else if(task.priority === 2) { priLabel = "Medium"; priClass = "pri-medium"; }
-                
-                let statClass = "stat-pending";
-                if(task.status === 'Done') statClass = "stat-done";
-                if(task.status === 'Overdue') statClass = "stat-overdue";
-
-                let badgeHtml = `<span class="badge ${priClass}">${priLabel}</span>`;
-                let statHtml = `<span class="badge ${statClass}">${task.status}</span>`;
-                let catHtml = task.category ? `<span class="cat-tag">${task.category}</span>` : '';
-
-                tr.innerHTML = `
-                    <td>
-                        <input type="checkbox" onchange="markDone('${task.name}')" 
-                            ${task.status === 'Done' ? 'checked' : ''}>
-                    </td>
-                    <td class="task-name" ondblclick="editTask('${task.name}')">${task.name} ${catHtml}</td>
-                    <td>${badgeHtml}</td>
-                    <td class="deadline-text">${task.deadline || '—'}</td>
-                    <td>${statHtml}</td>
-                `;
-                tbody.appendChild(tr);
-            });
-        }
-
-        function addTask() {
-            let n = document.getElementById("tName").value;
-            let p = document.getElementById("tPri").value;
-            let d = document.getElementById("tDate").value;
-            let c = document.getElementById("tCat").value;
-            
-            if(!n) return alert("Task name is required!");
-
-            let payload = `{"name":"${n}","priority":${p},"deadline":"${d}","category":"${c}"}`;
-            
-            fetch("http://localhost:8080/addTask", {
-                method: "POST",
-                body: payload
-            }).then(() => {
-                document.getElementById("tName").value = '';
-                document.getElementById("tCat").value = '';
-                loadTasks();
-            });
-        }
-
-        function markDone(taskName) {
-            fetch("http://localhost:8080/markDone", {
-                method: "POST",
-                body: taskName
-            }).then(() => loadTasks());
-        }
-
-        function editTask(taskName) {
-            let newName = prompt(`Edit task name:\n\nCurrent: ${taskName}`, taskName);
-            if (newName && newName !== taskName) {
-                // Find and update the task
-                for (let task of allTasks) {
-                    if (task.name === taskName) {
-                        task.name = newName;
-                        break;
-                    }
-                }
-                // Reload to refresh display
-                loadTasks();
-            }
-        }
-    </script>
+    <script src="app.js"></script>
 </body>
 </html>
